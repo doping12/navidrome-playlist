@@ -5,7 +5,7 @@
   <title>Navidrome Playlist</title><link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="topbar"><h1>Navidrome Playlist</h1><button id="reload">Navidromeから再読み込み</button><span id="status" role="status"></span></header>
+  <header class="topbar"><h1>Navidrome Playlist</h1><button id="reload">Navidromeから再読み込み</button><button id="phone-open">スマホへ転送</button><span id="status" role="status"></span></header>
   <main>
     <section class="toolbar" aria-label="選択操作">
       <span id="selection-count">0件選択中</span><button id="select-all">表示中を全選択</button><button id="clear-selection">選択解除</button><button id="invert-selection">表示中を反転</button>
@@ -18,6 +18,15 @@
     <div id="table-wrap" class="table-wrap" tabindex="0"><div id="table-scroll" class="table-scroll"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table><div id="spacer"></div></div></div>
   </main>
   <dialog id="name-dialog"><form id="name-form" method="dialog"><label>プレイリスト名 <input id="playlist-name" required maxlength="200"></label><div><button id="name-cancel" type="button" formnovalidate>キャンセル</button><button id="name-submit" value="ok">作成</button></div></form></dialog>
+  <dialog id="phone-dialog" class="phone-dialog" aria-label="スマホへ転送">
+    <div class="phone-row"><label>スマホ <select id="phone-device"></select></label><button id="phone-refresh" type="button">再検出</button><button id="phone-wifi" type="button">WiFi接続を有効化</button></div>
+    <div class="phone-row"><label>保存先 <select id="phone-storage"></select></label><label>フォルダー <input id="phone-folder" placeholder="空欄 = 直下" maxlength="200"></label></div>
+    <div class="phone-row"><span>プレイリスト</span><button id="phone-all" type="button">全選択／解除</button></div>
+    <div id="phone-playlists" class="phone-playlists"></div>
+    <progress id="phone-progress" value="0" max="1"></progress>
+    <div id="phone-message" class="phone-message" role="status"></div>
+    <div class="phone-row"><button id="phone-plan" type="button">容量を確認</button><button id="phone-start" type="button">転送開始</button><button id="phone-cancel" type="button">中止</button><button id="phone-close" type="button">閉じる</button></div>
+  </dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

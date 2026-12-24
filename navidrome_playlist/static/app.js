@@ -1,4 +1,5 @@
 import { beginGesture, filterChipData, membershipCount, moveColumn, prepareRows, recomputeRows, SelectionModel, dragPaint } from './logic.js';
+import { initPhone } from './phone.js';
 
 export const ROW_HEIGHT = 30;
 export const HEADER_HEIGHT = 38;
@@ -399,3 +400,4 @@ $('name-cancel').onclick = () => $('name-dialog').close('cancel'); $('name-form'
 document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && !/input|textarea|select/i.test(document.activeElement.tagName)) { event.preventDefault(); state.selection.selectAll(state.visibleRows.map(row => row.id)); renderBody(); updateCount(); } if (event.key === 'Escape') { if (state.reordering) { cancelReorder(); suppressSortClickOnce(); return; } const open = document.querySelector('.popover:not(.hidden),dialog[open]'); if (open) { if (open.tagName === 'DIALOG') open.close(); else open.classList.add('hidden'); } else { state.selection.clear(); renderBody(); updateCount(); } } });
 
 load();
+initPhone({ request, getPlaylists: () => state.data?.playlists || [], read: storageRead, write: storageWrite });

@@ -13,6 +13,8 @@ class Settings:
     password: str = ""
     host: str = "127.0.0.1"
     port: int = 4534
+    music_dir: str = ""
+    adb: str = "adb"
 
 
 def load_config(path: str | Path = "config.toml") -> Settings:
@@ -24,8 +26,9 @@ def load_config(path: str | Path = "config.toml") -> Settings:
             values = tomllib.load(file)
     nd = values.get("navidrome", {})
     server = values.get("server", {})
-    if not isinstance(nd, dict) or not isinstance(server, dict):
-        raise ValueError("config.toml の [navidrome] と [server] はテーブルで指定してください")
+    phone = values.get("phone", {})
+    if not isinstance(nd, dict) or not isinstance(server, dict) or not isinstance(phone, dict):
+        raise ValueError("config.toml の [navidrome]、[server]、[phone] はテーブルで指定してください")
 
     def env(name: str, current, converter=str):
         value = os.environ.get(name)
@@ -43,4 +46,6 @@ def load_config(path: str | Path = "config.toml") -> Settings:
         password=env("NDPL_PASSWORD", nd.get("password", "")),
         host=env("NDPL_HOST", server.get("host", "127.0.0.1")),
         port=port,
+        music_dir=env("NDPL_MUSIC_DIR", phone.get("music_dir", "")),
+        adb=env("NDPL_ADB", phone.get("adb", "adb")),
     )

@@ -25,6 +25,16 @@ uv run navidrome-playlist
 列見出しのクリックで昇順・降順・解除を切り替えられ、複数列に設定したソートは表示列の左から順に優先されます。「ソート解除」で全て解除できます。見出しのドラッグで列順、列境界のドラッグで幅を変更でき、表示列ボタンで列の表示を切り替えられます。見出しのフィルターボタンでは複数条件を設定できます。これらの設定はブラウザのlocalStorageに保存されます（保存できない環境でも動作します）。
 プレイリスト操作後に選択を解除したい場合は、ツールバーの「操作後に選択を解除」をオンにしてください。この設定もブラウザのlocalStorageに保存されます。
 
+## スマホへ転送（Android）
+
+「スマホへ転送」から、選んだプレイリストをadb経由でAndroidへ転送できます。PCに `adb` を用意し、スマホのUSBデバッグを有効にして、`config.toml` の `[phone]` に音楽フォルダーを設定してください（環境変数 `NDPL_MUSIC_DIR`、`NDPL_ADB` でも指定できます）。
+
+- 保存先は内蔵ストレージ／SDカードと、その中のフォルダーを指定できます。曲は `Music/`、プレイリストは `Playlists/*.m3u8` に置かれます。
+- 曲は変換せずコピーします。複数のプレイリストにある曲も1ファイルだけ置き、各M3U8から相対パスで参照します。
+- 同じパスの曲がスマホにあれば転送しません。内容の違いは確認しないため、PC側でタグなどを変更した曲を送り直すには、スマホ側のファイルを削除してください。
+- M3U8は転送のたびに上書きします。スマホ側の曲やプレイリストは自動削除しません。
+- WiFiで使うには、USB接続中に「WiFi接続を有効化」を押します。スマホの再起動後は再度必要です。adbのポートがLANに開くため、信頼できるネットワークだけで使い、終わったら「WiFi接続を終了」を押してください。
+
 ## 開発・テスト
 
 ```sh
@@ -32,6 +42,7 @@ uv run pytest -q
 node --test tests/
 node --check navidrome_playlist/static/app.js
 node --check navidrome_playlist/static/logic.js
+node --check navidrome_playlist/static/phone.js
 uv run python -m compileall -q navidrome_playlist tests
 node tests/performance.mjs
 uv run python tests/payload_size.py

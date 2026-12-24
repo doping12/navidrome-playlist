@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from .library import Library
 from .navidrome import NavidromeError
+from .phone import PhoneError, PhoneSync
 
 STATIC_DIR = Path(__file__).with_name("static").resolve()
 
@@ -21,8 +22,9 @@ class ApiFailure(Exception):
 
 
 class App:
-    def __init__(self, library: Library):
+    def __init__(self, library: Library, phone: PhoneSync | None = None):
         self.library = library
+        self.phone = phone or PhoneSync(library)
         self.lock = threading.RLock()
 
     def json_body(self, handler):
@@ -50,6 +52,16 @@ class App:
                 if not isinstance(body, dict):
                     raise ApiFailure("JSONオブジェクトが必要です")
                 return 200, self.library.create(body.get("name"), body.get("songIds"))
+            if method == "GET" and path == "/api/phone/devices":
+                return 200, self.phone.devices()
+            if method == "GET" and path == "/api/phone/status":
+                return 200, self.phone.status()
+            if method == "POST" and path in {"/api/phone/plan", "/api/phone/sync", "/api/phone/cancel", "/api/phone/wifi"}:
+                body = self.json_body(handler)
+                action = path.rsplit("/", 1)[1]
+                if action == "cancel":
+                    return 200, self.phone.cancel()
+                return 200, {"plan": self.phone.plan, "sync": self.phone.start, "wifi": self.phone.wifi}[action](body)
             parts = [unquote(part) for part in path.split("/") if part]
             if len(parts) == 4 and parts[:2] == ["api", "playlists"] and parts[3] in {"add", "remove"} and method == "POST":
                 body = self.json_body(handler)
@@ -65,7 +77,7 @@ class App:
             raise ApiFailure(str(exc), 403) from exc
         except ValueError as exc:
             raise ApiFailure(str(exc), 400) from exc
-        except NavidromeError as exc:
+        except (NavidromeError, PhoneError) as exc:
             raise ApiFailure(str(exc), 502) from exc
 
 
@@ -133,8 +145,8 @@ def make_handler(app: App):
     return Handler
 
 
-def serve(library: Library, host: str, port: int):
-    app = App(library)
+def serve(library: Library, host: str, port: int, phone: PhoneSync | None = None):
+    app = App(library, phone)
     server = ThreadingHTTPServer((host, port), make_handler(app))
     print(f"navidrome-playlist listening on http://{host}:{server.server_port}", flush=True)
     try:
