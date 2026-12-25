@@ -8,10 +8,11 @@ import threading
 import time
 from pathlib import Path, PurePosixPath
 
-PART_SUFFIX = ".ndpl-part"
+PART_NAME = ".ndpl-part"
+MAX_NAME_BYTES = 255
 WIFI_PORT = 5555
 SPACE_MARGIN = 64 * 1024 * 1024
-MAX_CONSECUTIVE_FAILURES = 3
+MAX_CONSECUTIVE_FAILURES = 10
 
 
 class PhoneError(Exception):
@@ -20,6 +21,11 @@ class PhoneError(Exception):
 
 class Cancelled(Exception):
     pass
+
+
+def part_path(target: str) -> str:
+    # A fixed name: appending a suffix could push a long name past the 255-byte limit.
+    return str(PurePosixPath(target).with_name(PART_NAME))
 
 
 class Adb:
@@ -80,7 +86,7 @@ class Adb:
         return {name.removeprefix("./") for name in out.decode("utf-8", "surrogateescape").split("\0") if name}
 
     def push(self, serial: str, source: Path, target: str, cancel: threading.Event):
-        part = target + PART_SUFFIX
+        part = part_path(target)
         try:
             self.run("push", str(source), part, serial=serial, timeout=3600, cancel=cancel)
             self.shell(serial, f"mv -f {shlex.quote(part)} {shlex.quote(target)}")
@@ -92,7 +98,7 @@ class Adb:
             raise
 
     def write(self, serial: str, target: str, data: bytes):
-        part, parent = shlex.quote(target + PART_SUFFIX), shlex.quote(str(PurePosixPath(target).parent))
+        part, parent = shlex.quote(part_path(target)), shlex.quote(str(PurePosixPath(target).parent))
         self.shell(serial, f"mkdir -p {parent} && cat > {part} && mv -f {part} {shlex.quote(target)}", data=data)
 
     def scan(self, serial: str, storage: str):
@@ -207,7 +213,8 @@ class PhoneSync:
                 elif sources[key][0] != source:
                     raise ValueError(f"スマホ上で同じファイル名になる曲があります: {path}")
                 entries.append((track, sources[key][1]))
-            stem = name = safe_name(known[playlist_id])
+            # Leave room for " (n)" and ".m3u8".
+            stem = name = safe_name(known[playlist_id].encode("utf-8")[:MAX_NAME_BYTES - 15].decode("utf-8", "ignore"))
             number = 2
             while name.casefold() in names:
                 name, number = f"{stem} ({number})", number + 1
@@ -270,7 +277,8 @@ class PhoneSync:
                 failed.add(path)
                 state["failed"] = sorted(failed)
                 consecutive += 1
-                if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                connected = any(d["serial"] == serial and d["state"] == "device" for d in self.adb.devices())
+                if not connected or consecutive >= MAX_CONSECUTIVE_FAILURES:
                     raise
         state["current"] = ""
         for name, entries in plan["playlists"]:

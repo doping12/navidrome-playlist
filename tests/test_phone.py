@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import threading
+from pathlib import Path
+
 import pytest
 
-from navidrome_playlist.phone import Adb, PhoneError, PhoneSync, safe_path
+from navidrome_playlist.phone import MAX_NAME_BYTES, Adb, PhoneError, PhoneSync, safe_path
 
 SD = "/storage/1234-5678"
 
@@ -88,3 +91,16 @@ def test_adb_input_survives_slow_commands(tmp_path):
     script = tmp_path / "adb"
     script.write_text("#!/bin/sh\nsleep 0.7\ncat\n"); script.chmod(0o755)
     assert Adb(str(script)).run(data=b"payload") == b"payload"
+
+
+def test_long_names_stay_within_the_android_limit(setup, monkeypatch):
+    commands = []
+    adb = Adb()
+    monkeypatch.setattr(adb, "run", lambda *a, **k: commands.append(a) or b"")
+    target = f"{SD}/Music/{'あ' * 83}.flac"
+    adb.push("X", Path("/x.flac"), target, threading.Event())
+    assert commands[0][2] == f"{SD}/Music/.ndpl-part" and target in commands[1][1]
+    fake, sync = setup
+    sync.library.playlists[0]["name"] = "あ" * 200
+    assert run(sync, ["1"])["state"] == "done"
+    assert all(len(path.rsplit("/", 1)[1].encode()) <= MAX_NAME_BYTES for path in fake.contents)
