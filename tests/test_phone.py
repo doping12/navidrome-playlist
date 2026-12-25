@@ -104,3 +104,29 @@ def test_long_names_stay_within_the_android_limit(setup, monkeypatch):
     sync.library.playlists[0]["name"] = "あ" * 200
     assert run(sync, ["1"])["state"] == "done"
     assert all(len(path.rsplit("/", 1)[1].encode()) <= MAX_NAME_BYTES for path in fake.contents)
+
+
+def test_many_failures_do_not_stop_later_songs_or_playlists(setup, tmp_path, monkeypatch):
+    adb, sync = setup
+    names = [f"bad{i:02}.mp3" for i in range(30)]
+    for name in names: (tmp_path / name).write_bytes(b"x")
+    adb.broken.update(names)
+    sync.library.tracks["1"] = [track(name) for name in names] + [track("b.mp3")]
+    write = adb.write
+    def flaky_write(serial, target, data):
+        if "List 1" in target: raise PhoneError("broken")
+        write(serial, target, data)
+    monkeypatch.setattr(adb, "write", flaky_write)
+    status = run(sync, ["1", "2"])
+    assert status["state"] == "done" and len(status["failed"]) == 30 and status["done"] == 3
+    assert status["playlists"] == 1 and "List 1" in status["message"]
+
+
+def test_lost_connection_stops_the_transfer(setup, monkeypatch):
+    adb, sync = setup
+    def unplugged(*args):
+        monkeypatch.setattr(adb, "devices", lambda: [])
+        raise PhoneError("gone")
+    monkeypatch.setattr(adb, "push", unplugged)
+    status = run(sync, ["1", "2"])
+    assert status["state"] == "error" and len(status["failed"]) == 1 and "接続が切れました" in status["message"]

@@ -12,7 +12,6 @@ PART_NAME = ".ndpl-part"
 MAX_NAME_BYTES = 255
 WIFI_PORT = 5555
 SPACE_MARGIN = 64 * 1024 * 1024
-MAX_CONSECUTIVE_FAILURES = 10
 
 
 class PhoneError(Exception):
@@ -260,36 +259,43 @@ class PhoneSync:
         except Exception as exc:
             self.state.update(state="error", message=str(exc) if isinstance(exc, PhoneError) else "転送中に内部エラーが発生しました")
 
+    def _require_connection(self, serial: str):
+        """Failures of single files are skipped; only a lost phone ends the transfer."""
+        if not any(d["serial"] == serial and d["state"] == "device" for d in self.adb.devices()):
+            raise PhoneError("スマホとの接続が切れました。再接続して転送を開始すると、続きから再開します")
+
     def _transfer(self, plan: dict):
         serial, base, state = plan["serial"], plan["base"], self.state
         failed: set[str] = set()
-        consecutive = 0
         for source, path, size in plan["transfers"]:
             if self.cancel_event.is_set():
                 raise Cancelled()
             state["current"] = path
             try:
                 self.adb.push(serial, source, f"{base}/Music/{path}", self.cancel_event)
-                consecutive = 0
                 state["done"] += 1
                 state["doneBytes"] += size
             except PhoneError:
                 failed.add(path)
                 state["failed"] = sorted(failed)
-                consecutive += 1
-                connected = any(d["serial"] == serial and d["state"] == "device" for d in self.adb.devices())
-                if not connected or consecutive >= MAX_CONSECUTIVE_FAILURES:
-                    raise
+                self._require_connection(serial)
         state["current"] = ""
+        messages: list[str] = []
         for name, entries in plan["playlists"]:
             if self.cancel_event.is_set():
                 raise Cancelled()
-            self.adb.write(serial, f"{base}/Playlists/{name}.m3u8", m3u8([entry for entry in entries if entry[1] not in failed]))
-            state["playlists"] += 1
+            try:
+                self.adb.write(serial, f"{base}/Playlists/{name}.m3u8", m3u8([entry for entry in entries if entry[1] not in failed]))
+                state["playlists"] += 1
+            except PhoneError:
+                messages.append(f"プレイリストを書き込めませんでした: {name}")
+                state["message"] = "\n".join(messages)
+                self._require_connection(serial)
         try:
             self.adb.scan(serial, plan["storage"])
         except (PhoneError, ValueError):
-            state["message"] = "Androidのメディアスキャンを開始できませんでした。再生アプリ側で再スキャンしてください"
+            messages.append("Androidのメディアスキャンを開始できませんでした。再生アプリ側で再スキャンしてください")
+            state["message"] = "\n".join(messages)
 
     def wifi(self, options) -> dict:
         if not isinstance(options, dict):
